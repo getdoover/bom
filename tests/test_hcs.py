@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from bom import handler
 from bom.app_config import BomConfig
-from bom.app_ui import BomUI
+from bom.app_ui import BomUI, layout
 from bom.application import Bom
 from bom.floodmap import parse_levels
 from bom.ftp import latest_file
@@ -312,6 +312,68 @@ def test_weather_section_hidden_without_a_station() -> None:
     assert "river_flow_as_at" not in schema["details"]["children"]
     assert "river_level_as_at" in schema["details"]["children"]
     assert list(schema["overview"]["series"]) == ["river_level"]
+
+
+def test_sources_without_a_station_leave_no_fields() -> None:
+    app = make_app()
+    app.config._inject_deployment_config(
+        {"state": "QLD", "weather_station": {"station_id": "041359"}}
+    )
+    ui = BomUI(app.config, app.tags, "bom_1")
+    asyncio.run(ui.setup())
+    schema = ui.to_schema()["children"]
+    for name in ("river_level", "river_trend", "flood_class", "river_flow"):
+        assert name not in schema
+    for name in ("rain_since_9am", "rain_last_hour", "rain_last_15_min"):
+        assert name not in schema
+    assert "weather" in schema
+    assert set(schema["details"]["children"]) == {"weather_as_at", "weather_station", "status"}
+
+
+def test_weather_and_rain_away_from_the_gauge_name_their_station() -> None:
+    app = make_app()
+    app.config._inject_deployment_config(
+        {
+            "state": "QLD",
+            "river_level": {"station_id": "541097"},
+            "rainfall": {"station_id": "041359"},
+            "weather_station": {"station_id": "041359"},
+        }
+    )
+    app.tags.weather_station.value = "OAKEY AERO"
+    assert "at:Oakey Aero" in layout(app.config, app.tags).split(",")
+    ui = BomUI(app.config, app.tags, "bom_1")
+    asyncio.run(ui.setup())
+    schema = ui.to_schema()["children"]
+    assert schema["weather"]["displayString"] == "Weather (Oakey Aero)"
+    assert schema["rain_since_9am"]["displayString"] == "Rain Since 9am (Oakey Aero)"
+    assert schema["river_level"]["displayString"] == "River Level"
+
+    # Rain read at the river gauge itself is not relabelled.
+    app.config._inject_deployment_config(
+        {
+            "state": "QLD",
+            "river_level": {"station_id": "541160"},
+            "rainfall": {"station_id": "541160"},
+            "weather_station": {"station_id": "041359"},
+        }
+    )
+    ui = BomUI(app.config, app.tags, "bom_1")
+    asyncio.run(ui.setup())
+    assert ui.to_schema()["children"]["rain_since_9am"]["displayString"] == "Rain Since 9am"
+
+
+def test_a_flow_station_alone_keeps_the_river_fields() -> None:
+    app = make_app()
+    app.config._inject_deployment_config(
+        {"state": "NSW / ACT", "river_flow": {"station_id": "418001"}}
+    )
+    ui = BomUI(app.config, app.tags, "bom_1")
+    asyncio.run(ui.setup())
+    schema = ui.to_schema()["children"]
+    assert "river_level" in schema and "river_trend" in schema
+    assert "river_level_as_at" in schema["details"]["children"]
+    assert "rain_as_at" not in schema["details"]["children"]
 
 
 def test_flow_failure_keeps_other_sources() -> None:

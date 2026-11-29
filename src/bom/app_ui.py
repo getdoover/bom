@@ -69,6 +69,11 @@ WIND_RANGES = [
 ]
 
 
+def station_label(name: str) -> str:
+    """BOM's upper-case station name as a label: 'OAKEY AERO' -> 'Oakey Aero'."""
+    return name.replace(",", " ").title().replace("Aws", "AWS")
+
+
 def layout(config, tags) -> str:
     """Which optional parts the UI shows, from the configured stations and their data.
 
@@ -76,7 +81,8 @@ def layout(config, tags) -> str:
     flood bands; the fingerprint changes with them, since the plot carries them
     literally), the rain series is the 15-minute total when the feed is
     15-minute, else the last-hour total, `weather` shows the weather station
-    section and `flow:<units>:<fingerprint>` the river flow values in those
+    section, `at:<name>` names its station once BOM has reported it, and
+    `flow:<units>:<fingerprint>` the river flow values in those
     units, with the fingerprint of its bands (carried literally, like the level's).
     """
     parts = []
@@ -93,6 +99,8 @@ def layout(config, tags) -> str:
         parts.append("rain_15min" if tags.rain_period_s.value == 900 else "rain_last_hour")
     if config.weather.station_id.value.strip():
         parts.append("weather")
+        if tags.weather_station.value:
+            parts.append(f"at:{station_label(tags.weather_station.value)}")
     if config.flow.station_id.value.strip() or qld:
         digest = hashlib.md5(json.dumps(tags.river_flow_ranges.value or [], sort_keys=True).encode())
         parts.append(f"flow:{config.flow.units.value}:{digest.hexdigest()[:8]}")
@@ -248,6 +256,32 @@ class BomUI(ui.UI):
 
     async def setup(self) -> None:
         parts = layout(self.config, self.tags).split(",")
+        # A source with no station leaves no empty fields behind. This follows
+        # the config, not the data, so a gauge still waiting on its first
+        # reading keeps its fields. A flow station counts as a river gauge:
+        # the live integrations report its level.
+        config = self.config
+        if not (config.river.station_id.value.strip() or config.flow.station_id.value.strip()):
+            for name in ("river_level", "river_trend", "river_flood_class"):
+                self.remove_element(name)
+            self._remove_details("river_level_as_at", "river_level_datum")
+        if not config.rain.station_id.value.strip():
+            for name in ("rain_since_9am", "rain_last_hour", "rain_15min"):
+                self.remove_element(name)
+            self._remove_details("rain_as_at")
+        if not config.weather.station_id.value.strip():
+            self._remove_details("weather_as_at", "weather_station")
+        # Weather often comes from a station some way from the river gauge the
+        # device is named for, so say where; and the rain too, when it is read
+        # at that station rather than at the gauge.
+        place = next((p[3:] for p in parts if p.startswith("at:")), None)
+        if place:
+            self.weather.display_name = f"Weather ({place})"
+            river_id = config.river.station_id.value.strip()
+            rain_id = config.rain.station_id.value.strip()
+            if river_id and rain_id == config.weather.station_id.value.strip() != river_id:
+                for element in (self.rain_since_9am, self.rain_last_hour, self.rain_15min):
+                    element.display_name = f"{element.display_name} ({place})"
         radial = any(p.startswith("radial") for p in parts)
         if radial:
             self.river_level.form = ui.Widget.radial
@@ -332,13 +366,16 @@ class BomUI(ui.UI):
             )
         else:
             self.remove_element("river_flow")
-            self.details.remove_children(self.details._children["river_flow_as_at"])
+            self._remove_details("river_flow_as_at")
         if series:
             self.overview.series = series
             if radial:
                 self.overview.default_range_view = "zone"
         else:
             self.remove_element("overview")
+
+    def _remove_details(self, *names: str) -> None:
+        self.details.remove_children(*(self.details._children[n] for n in names))
 
 
 def export() -> None:
