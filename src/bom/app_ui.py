@@ -258,10 +258,14 @@ class BomUI(ui.UI):
         parts = layout(self.config, self.tags).split(",")
         # A source with no station leaves no empty fields behind. This follows
         # the config, not the data, so a gauge still waiting on its first
-        # reading keeps its fields. A flow station counts as a river gauge:
-        # the live integrations report its level.
+        # reading keeps its fields. A flow station or Qld gauge counts as a
+        # river gauge: the live sources report its level.
         config = self.config
-        if not (config.river.station_id.value.strip() or config.flow.station_id.value.strip()):
+        if not (
+            config.river.station_id.value.strip()
+            or config.qld.gauge_number.value.strip()
+            or config.flow.station_id.value.strip()
+        ):
             for name in ("river_level", "river_trend", "river_flood_class"):
                 self.remove_element(name)
             self._remove_details("river_level_as_at", "river_level_datum")

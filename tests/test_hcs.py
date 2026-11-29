@@ -376,6 +376,18 @@ def test_a_flow_station_alone_keeps_the_river_fields() -> None:
     assert "rain_as_at" not in schema["details"]["children"]
 
 
+def test_a_qld_gauge_alone_keeps_the_river_fields() -> None:
+    app = make_app()
+    app.config._inject_deployment_config(
+        {"state": "QLD", "qld_water_monitoring": {"gauge_number": "422333A"}}
+    )
+    ui = BomUI(app.config, app.tags, "bom_1")
+    asyncio.run(ui.setup())
+    schema = ui.to_schema()["children"]
+    assert "river_level" in schema and "river_flow" in schema
+    assert "river_level_as_at" in schema["details"]["children"]
+
+
 def test_flow_failure_keeps_other_sources() -> None:
     app = make_app()
     with (
