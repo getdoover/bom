@@ -1,10 +1,11 @@
 import "./styles.css";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Link } from "react-router";
 
 import RemoteComponentWrapper from "customer_site/RemoteComponentWrapper";
+import { FullScreen, FullScreenButton } from "./lib/FullScreen";
 import { useRemoteParams } from "customer_site/useRemoteParams";
 import { generateSnowflakeIdAtTime } from "doover-js";
 import {
@@ -239,6 +240,8 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
   const agentId = params?.agentId == null ? undefined : String(params.agentId);
   const appKey = uiElement?.app_key;
   const now = useNow();
+  const [fullScreen, setFullScreen] = useState(false);
+  const closeFullScreen = useCallback(() => setFullScreen(false), []);
 
   const { devices, deviceIds, hasDeviceMap, isLoading } = useDeviceMap<GaugeDevice>(agentId, appKey);
   const { aggregatesByAgent, query } = useMultiAgentAggregates<TagValues>("tag_values", deviceIds);
@@ -300,7 +303,11 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
   const reporting = gauges.filter((g) => isReporting(g, now));
 
   return (
+    <FullScreen open={fullScreen} onClose={closeFullScreen}>
     <section className="flex flex-col gap-4 text-sm" aria-label="River and rain overview">
+      <div className="flex justify-end">
+        <FullScreenButton open={fullScreen} onToggle={() => setFullScreen((f) => !f)} />
+      </div>
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
         <Summary
           label="Flood status"
@@ -342,6 +349,7 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
       )}
       <div className="text-right text-[11px] text-muted-foreground">Data: Bureau of Meteorology</div>
     </section>
+    </FullScreen>
   );
 }
 
