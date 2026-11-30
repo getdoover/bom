@@ -39,6 +39,7 @@ export interface Gauge {
   flowUnits: string | null;
   flowTime: number | null;
   status: string | null;
+  weatherTime: number | null;
   history: Array<[number, number]>;
 }
 
@@ -109,18 +110,30 @@ export function toGauge(device: GaugeDevice, tags: TagValues | undefined, histor
     flowUnits: str(t.river_flow_units),
     flowTime: num(t.river_flow_time),
     status: str(t.status),
+    weatherTime: num(t.weather_time),
     history,
   };
 }
 
 export function lastReading(g: Gauge): number | null {
   const times = [g.levelTime, g.rainTime].filter((t): t is number => t != null);
-  return times.length ? Math.max(...times) : null;
+  // A weather-only site has nothing else to go by.
+  return times.length ? Math.max(...times) : g.weatherTime;
 }
 
 export function isReporting(g: Gauge, now: number): boolean {
   const last = lastReading(g);
   return last != null && now - last <= REPORTING_WINDOW_MS;
+}
+
+/** Whether the site is a river gauge: it has a level or a flow. A rain-only or
+ *  weather-only site has neither. */
+export function hasRiver(g: Gauge): boolean {
+  return g.levelTime != null || g.level != null || g.flow != null;
+}
+
+export function hasRain(g: Gauge): boolean {
+  return g.rainTime != null;
 }
 
 export function relativeTime(ms: number | null, now: number): string {

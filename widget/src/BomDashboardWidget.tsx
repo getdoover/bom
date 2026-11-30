@@ -19,6 +19,8 @@ import {
   bomAppKey,
   fmt,
   fmtFlow,
+  hasRain,
+  hasRiver,
   isReporting,
   lastReading,
   relativeTime,
@@ -194,6 +196,40 @@ function GaugeCard({ g, now }: { g: Gauge; now: number }) {
   );
 }
 
+/** A site with no river: no level, flood bands or history to show, so a short card. */
+function RainCard({ g, now }: { g: Gauge; now: number }) {
+  return (
+    <Link
+      to={`/agent/${g.id}`}
+      className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 text-inherit no-underline hover:shadow-sm"
+    >
+      <div className="min-w-0">
+        <div className="truncate font-semibold">{g.name}</div>
+        <div className="text-xs text-muted-foreground">
+          {isReporting(g, now) ? "" : "Not reporting · "}
+          {relativeTime(lastReading(g), now)}
+        </div>
+      </div>
+      {hasRain(g) ? (
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <div>
+            <div className="text-xs text-muted-foreground">Rain last hour</div>
+            <div className="tabular-nums">{fmt(g.rainHour, 1, " mm")}</div>
+          </div>
+          <div>
+            <div className="text-xs text-muted-foreground">Rain since 9am</div>
+            <div className="tabular-nums">{fmt(g.rain9am, 1, " mm")}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="text-xs text-muted-foreground">
+          {g.weatherTime != null ? "Weather station, no rain gauge" : "No readings yet"}
+        </div>
+      )}
+    </Link>
+  );
+}
+
 function Message({ children }: { children: React.ReactNode }) {
   return <div className="rounded-lg border border-border p-4 text-center text-sm text-muted-foreground">{children}</div>;
 }
@@ -251,12 +287,16 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
   if (!hasDeviceMap) return <Message>Give this dashboard permission to a group of BOM gauges in its app settings.</Message>;
   if (gauges.length === 0) return <Message>None of the permitted devices run the BoM Station app.</Message>;
 
-  const worst = gauges.reduce<Gauge | null>(
+  // Sites with no river sit below the river gauges and stay out of the river
+  // counts; they still count for the wettest gauge and for reporting.
+  const rivers = gauges.filter(hasRiver);
+  const rainSites = gauges.filter((g) => !hasRiver(g));
+  const worst = rivers.reduce<Gauge | null>(
     (w, g) => ((FLOOD_SEVERITY[g.floodClass ?? ""] ?? -1) > (FLOOD_SEVERITY[w?.floodClass ?? ""] ?? -1) ? g : w),
     null,
   );
   const wettest = gauges.reduce<Gauge | null>((w, g) => ((g.rain9am ?? -1) > (w?.rain9am ?? -1) ? g : w), null);
-  const rising = gauges.filter((g) => g.trend === "rising");
+  const rising = rivers.filter((g) => g.trend === "rising");
   const reporting = gauges.filter((g) => isReporting(g, now));
 
   return (
@@ -265,11 +305,11 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
         <Summary
           label="Flood status"
           value={!worst || (FLOOD_SEVERITY[worst.floodClass ?? ""] ?? 0) === 0 ? "No flooding" : `${worst.floodClass} flood`}
-          detail={worst && (FLOOD_SEVERITY[worst.floodClass ?? ""] ?? 0) > 0 ? worst.name : `${gauges.length} gauges below flood level`}
+          detail={worst && (FLOOD_SEVERITY[worst.floodClass ?? ""] ?? 0) > 0 ? worst.name : `${rivers.length} gauges below flood level`}
         />
         <Summary
           label="Rivers rising"
-          value={`${rising.length} of ${gauges.length}`}
+          value={`${rising.length} of ${rivers.length}`}
           detail={rising.map((g) => g.name).join(", ") || "None rising"}
         />
         <Summary
@@ -284,10 +324,22 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
         />
       </div>
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
-        {gauges.map((g) => (
+        {rivers.map((g) => (
           <GaugeCard key={g.id} g={g} now={now} />
         ))}
       </div>
+      {rainSites.length > 0 && (
+        <>
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {rainSites.every(hasRain) ? "Rain sites" : "Rain and weather sites"}
+          </div>
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+            {rainSites.map((g) => (
+              <RainCard key={g.id} g={g} now={now} />
+            ))}
+          </div>
+        </>
+      )}
       <div className="text-right text-[11px] text-muted-foreground">Data: Bureau of Meteorology</div>
     </section>
   );
