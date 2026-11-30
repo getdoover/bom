@@ -19,7 +19,8 @@ import {
   bomAppKey,
   fmt,
   fmtFlow,
-  isRainOnly,
+  hasRain,
+  hasRiver,
   isReporting,
   lastReading,
   relativeTime,
@@ -195,7 +196,7 @@ function GaugeCard({ g, now }: { g: Gauge; now: number }) {
   );
 }
 
-/** A rain-only site: no level, flood bands or history to show, so a short card. */
+/** A site with no river: no level, flood bands or history to show, so a short card. */
 function RainCard({ g, now }: { g: Gauge; now: number }) {
   return (
     <Link
@@ -209,16 +210,22 @@ function RainCard({ g, now }: { g: Gauge; now: number }) {
           {relativeTime(lastReading(g), now)}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 text-sm">
-        <div>
-          <div className="text-xs text-muted-foreground">Rain last hour</div>
-          <div className="tabular-nums">{fmt(g.rainHour, 1, " mm")}</div>
+      {hasRain(g) ? (
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <div>
+            <div className="text-xs text-muted-foreground">Rain last hour</div>
+            <div className="tabular-nums">{fmt(g.rainHour, 1, " mm")}</div>
+          </div>
+          <div>
+            <div className="text-xs text-muted-foreground">Rain since 9am</div>
+            <div className="tabular-nums">{fmt(g.rain9am, 1, " mm")}</div>
+          </div>
         </div>
-        <div>
-          <div className="text-xs text-muted-foreground">Rain since 9am</div>
-          <div className="tabular-nums">{fmt(g.rain9am, 1, " mm")}</div>
+      ) : (
+        <div className="text-xs text-muted-foreground">
+          {g.weatherTime != null ? "Weather station, no rain gauge" : "No readings yet"}
         </div>
-      </div>
+      )}
     </Link>
   );
 }
@@ -280,10 +287,10 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
   if (!hasDeviceMap) return <Message>Give this dashboard permission to a group of BOM gauges in its app settings.</Message>;
   if (gauges.length === 0) return <Message>None of the permitted devices run the BoM Station app.</Message>;
 
-  // Rain-only sites sit below the river gauges and stay out of the river
+  // Sites with no river sit below the river gauges and stay out of the river
   // counts; they still count for the wettest gauge and for reporting.
-  const rivers = gauges.filter((g) => !isRainOnly(g));
-  const rainSites = gauges.filter(isRainOnly);
+  const rivers = gauges.filter(hasRiver);
+  const rainSites = gauges.filter((g) => !hasRiver(g));
   const worst = rivers.reduce<Gauge | null>(
     (w, g) => ((FLOOD_SEVERITY[g.floodClass ?? ""] ?? -1) > (FLOOD_SEVERITY[w?.floodClass ?? ""] ?? -1) ? g : w),
     null,
@@ -323,7 +330,9 @@ function BomDashboardWidgetInner({ uiElement }: WidgetProps) {
       </div>
       {rainSites.length > 0 && (
         <>
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rain sites</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {rainSites.every(hasRain) ? "Rain sites" : "Rain and weather sites"}
+          </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
             {rainSites.map((g) => (
               <RainCard key={g.id} g={g} now={now} />

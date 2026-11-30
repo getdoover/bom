@@ -127,10 +127,10 @@ group holding the gauges (extended permissions). Its widget (`widget/`) shows:
 It reads each device's BoM Station install (found by application
 name), so the gauges need no extra setup.
 
-A BoM Station with rain but no river level or flow is a rain site: it gets a
-short card under **Rain sites**, below the river gauges, and stays out of the
-flood status and rivers-rising counts. It still counts for the wettest gauge
-and for reporting.
+A BoM Station with no river gauge (rain or weather only) gets a short card
+under **Rain sites**, below the river gauges, and stays out of the flood status
+and rivers-rising counts. It still counts for the wettest gauge and for
+reporting.
 
 ## WaterNSW Water Data (opt-in live data)
 
