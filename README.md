@@ -127,6 +127,9 @@ group holding the gauges (extended permissions). Its widget (`widget/`) shows:
 It reads each device's BoM Station install (found by application
 name), so the gauges need no extra setup.
 
+**Full screen** (top right) opens the dashboard over the whole window; Esc or
+the same button closes it.
+
 A BoM Station with no river gauge (rain or weather only) gets a short card
 under **Rain sites**, below the river gauges, and stays out of the flood status
 and rivers-rising counts. It still counts for the wettest gauge and for
