@@ -130,7 +130,9 @@ name), so the gauges need no extra setup.
 A BoM Station with no river gauge (rain or weather only) gets a short card
 under **Rain sites**, below the river gauges, and stays out of the flood status
 and rivers-rising counts. It still counts for the wettest gauge and for
-reporting.
+reporting. The dashboard goes by each station's `sources` tag, which lists what
+it is set up with (`river`, `rain`, `weather`, `flow`); a station taken off a
+source also has that source's readings cleared.
 
 ## WaterNSW Water Data (opt-in live data)
 

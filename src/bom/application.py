@@ -77,6 +77,18 @@ def split_prefixes(value: str, letter: str) -> list[str]:
     return [p.strip().replace("{state}", letter) for p in value.split(",") if p.strip()]
 
 
+# The reading tags each source owns, cleared when the source is taken off.
+SOURCE_TAGS = {
+    "river": ("river_level", "river_level_time", "river_trend", "river_datum", "river_flood_class"),
+    "rain": ("rain_15min", "rain_last_hour", "rain_since_9am", "rain_time", "rain_period_s", "rain_day"),
+    "weather": (
+        "weather_temp", "weather_apparent_temp", "weather_dew_point", "weather_humidity",
+        "weather_pressure", "weather_wind_dir", "weather_wind_speed", "weather_wind_gust",
+        "weather_time", "weather_station",
+    ),
+    "flow": ("river_flow", "river_flow_cumec", "river_flow_time"),
+}
+
 class Bom(Application):
     config_cls = BomConfig
     tags_cls = BomTags
@@ -124,6 +136,12 @@ class Bom(Application):
         qld_id = self.config.qld.gauge_number.value.strip().upper()
         # The integration reads this to know which gauge to fetch for us.
         await self.tags.waternsw_site.set(flow_id or None)
+        await self.update_sources(
+            river=bool(river_id or qld_id or flow_id),
+            rain=bool(rain_id),
+            weather=bool(weather_id),
+            flow=bool(flow_id or qld_id),
+        )
         if not any((river_id, rain_id, weather_id, flow_id, qld_id)):
             await self.tags.status.set("No station configured")
             return
@@ -211,7 +229,8 @@ class Bom(Application):
         if river_id or levels:
             flood_levels = await self.flood_levels(river_id, letter)
             await self.update_river(levels, flood_levels, history)
-        await self.update_rain(rains, utc_offset, history)
+        if rain_id:
+            await self.update_rain(rains, utc_offset, history)
         if observation:
             await self.update_weather(observation, history)
         await self.update_flow(flows, history)
@@ -343,6 +362,22 @@ class Bom(Application):
         await self.tags.river_ranges.set(
             flood_ranges(flood_levels, min(r.value for r in levels))
         )
+
+    async def update_sources(self, **configured: bool) -> None:
+        """Publish which sources are set up, and clear the readings of any that are not.
+
+        A source taken off a device would otherwise leave its last readings
+        behind for good, looking current to anything that reads the tags.
+        A flow station counts as a river source: the live integrations report
+        its level.
+        """
+        await self.tags.sources.set(",".join(name for name, on in configured.items() if on))
+        for name, on in configured.items():
+            if on:
+                continue
+            for tag in SOURCE_TAGS[name]:
+                if getattr(self.tags, tag).value is not None:
+                    await getattr(self.tags, tag).set(None)
 
     async def update_rain(
         self, rains: list[Reading], utc_offset: float, history: dict

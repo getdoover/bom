@@ -223,7 +223,7 @@ function RainCard({ g, now }: { g: Gauge; now: number }) {
         </div>
       ) : (
         <div className="text-xs text-muted-foreground">
-          {g.weatherTime != null ? "Weather station, no rain gauge" : "No readings yet"}
+          {g.weatherTime != null || g.sources?.includes("weather") ? "Weather station, no rain gauge" : "No readings yet"}
         </div>
       )}
     </Link>

@@ -35,6 +35,10 @@ class BomTags(tags.Tags):
     weather_station = tags.String(default=None)
 
     status = tags.String(default=None)
+    # Which sources this device is set up with, e.g. "river,rain,weather":
+    # river, rain, weather and/or flow. Dashboards go by this, not by which
+    # readings happen to have arrived.
+    sources = tags.String(default=None)
 
     # Warning indicators are hidden while these hold (True = nothing to warn about).
     river_level_ok = tags.Boolean(default=True)
