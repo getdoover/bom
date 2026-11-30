@@ -135,7 +135,7 @@ def make_app() -> Bom:
         "weather_pressure", "weather_wind_dir", "weather_wind_speed", "weather_wind_gust",
         "weather_time", "weather_station",
         "status", "rain_day", "flood_map_page", "flood_map_levels", "flood_map_checked",
-        "river_level_ok", "river_flow_ok", "rain_ok", "weather_ok", "flood_ok", "waternsw_site", "wmip_checked",
+        "river_level_ok", "river_flow_ok", "rain_ok", "weather_ok", "flood_ok", "waternsw_site", "wmip_checked", "sources",
     )})()
 
     async def ping_connection(**kwargs) -> None:
@@ -386,6 +386,32 @@ def test_a_qld_gauge_alone_keeps_the_river_fields() -> None:
     schema = ui.to_schema()["children"]
     assert "river_level" in schema and "river_flow" in schema
     assert "river_level_as_at" in schema["details"]["children"]
+
+
+def test_sources_are_published_and_a_removed_source_is_cleared() -> None:
+    app = make_app()
+    app.config._inject_deployment_config(
+        {"state": "QLD", "river_level": {"station_id": "541097"}}
+    )
+    # Left behind from when this device also read a rain and weather station.
+    app.tags.rain_time.value = 1795994100000
+    app.tags.rain_since_9am.value = 1.2
+    app.tags.weather_station.value = "OAKEY AERO"
+    with (
+        patch("bom.application.download_latest", return_value={}),
+        patch("bom.application.find_levels", return_value=(None, [None, None, None])),
+    ):
+        asyncio.run(app.refresh())
+    assert app.tags.sources.value == "river"
+    assert app.tags.rain_time.value is None
+    assert app.tags.rain_since_9am.value is None
+    assert app.tags.weather_station.value is None
+
+    app = make_app()  # river, rain, weather and a flow station
+    app.tags.river_level.value = 1.5
+    asyncio.run(app.update_sources(river=True, rain=True, weather=True, flow=True))
+    assert app.tags.sources.value == "river,rain,weather,flow"
+    assert app.tags.river_level.value == 1.5
 
 
 def test_flow_failure_keeps_other_sources() -> None:

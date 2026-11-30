@@ -40,6 +40,9 @@ export interface Gauge {
   flowTime: number | null;
   status: string | null;
   weatherTime: number | null;
+  // The sources the device is set up with (river, rain, weather, flow), or
+  // null from a BoM Station too old to report them.
+  sources: string[] | null;
   history: Array<[number, number]>;
 }
 
@@ -111,6 +114,7 @@ export function toGauge(device: GaugeDevice, tags: TagValues | undefined, histor
     flowTime: num(t.river_flow_time),
     status: str(t.status),
     weatherTime: num(t.weather_time),
+    sources: typeof t.sources === "string" ? t.sources.split(",").filter(Boolean) : null,
     history,
   };
 }
@@ -126,14 +130,16 @@ export function isReporting(g: Gauge, now: number): boolean {
   return last != null && now - last <= REPORTING_WINDOW_MS;
 }
 
-/** Whether the site is a river gauge: it has a level or a flow. A rain-only or
- *  weather-only site has neither. */
+/** Whether the site is a river gauge, by the sources it is set up with. A BoM
+ *  Station too old to report them is judged by its readings: it is one if it
+ *  has a level or a flow. */
 export function hasRiver(g: Gauge): boolean {
+  if (g.sources) return g.sources.includes("river") || g.sources.includes("flow");
   return g.levelTime != null || g.level != null || g.flow != null;
 }
 
 export function hasRain(g: Gauge): boolean {
-  return g.rainTime != null;
+  return g.sources ? g.sources.includes("rain") : g.rainTime != null;
 }
 
 export function relativeTime(ms: number | null, now: number): string {
