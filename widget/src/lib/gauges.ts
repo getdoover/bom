@@ -78,7 +78,8 @@ export function bomAppKey(device: GaugeDevice, tags?: TagValues): string | null 
   }
   // Fall back to whichever app in the aggregate carries BOM tags.
   for (const [key, value] of Object.entries(tags ?? {})) {
-    if (value && ("river_level" in value || "rain_since_9am" in value)) return key;
+    // The aggregate also holds plain values (numbers, strings) beside the apps.
+    if (value && typeof value === "object" && ("river_level" in value || "rain_since_9am" in value)) return key;
   }
   return null;
 }
