@@ -123,6 +123,11 @@ export function isReporting(g: Gauge, now: number): boolean {
   return last != null && now - last <= REPORTING_WINDOW_MS;
 }
 
+/** A rain gauge with no river: it has rain readings and no level or flow. */
+export function isRainOnly(g: Gauge): boolean {
+  return g.rainTime != null && g.levelTime == null && g.level == null && g.flow == null;
+}
+
 export function relativeTime(ms: number | null, now: number): string {
   if (ms == null) return "no data";
   const mins = Math.round((now - ms) / 60_000);
